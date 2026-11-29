@@ -98,29 +98,150 @@ This process will continue until the final state $s_t$ is reached in case:
 * $s_t$ is a <span style="color:#FF0000">**terminal state**</span>
 * a pre-defined <span style="color:#FF0000">**maximum number of steps**</span> has been reached
 
-## Policy gradient
-
-### Trajectory / Completion
+## Trajectory / Completion
 
 The sequence of actions, states and rewards
 
 ![trajectory.png](img/trajectory.png)
 
-In the LLM world the trajectory is called <span style="color:red">**completion**</span>:
+In the LLM world the trajectory is called <span style="color: red;"><strong>completion</strong></span>:
 
-> Given a prompt $x$, a language model generates a <span style="color:red">**completion
-**</span> $y=(y_1, y_2, \dots ,y_T)$ one token at a time
+> Given a prompt $x$, a language model generates a <span style="color: red;"><strong>completion</strong></span> $y=(y_1, y_2, \dots ,y_T)$ one token at a time 
 
-The probability of the trajectory, is calculated by the combination of policy and transformation
-using the chain rule:
-
-![trajectory_prob.png](img/trajectory_prob.png)
-
-### The optimization process
+## The optimization process
 
 > Change model weights to <span style="color: red;"><strong>increase rewards</strong></span> to <span style="color: red;"><strong>maximize the expected rewards</strong></span> of the generated outputs of the model/policy
 
+
 ![alt text](img/preference_tuning.png)
+
+* A prompt $x$ is given to the LLM
+* A completion is returned and by the LLM 
+* The completion is the input to a frozen Reward model
+* the reward for the completion is part of the backward step to update the model weights (for both preference or objective)
+* The target is to <span style="color: red;"><strong>maximize the expected reward of the trajectory/completion (from the policy),  given prompt</strong></span> (more generations with higher rewards)
+
+
+> <span style="color: red;"><strong>Target function max</strong></span>
+> $$max_{\Theta}J(\Theta)=\mathbb{E}_{\tau \thicksim \pi_{\Theta}}[R(\tau)]$$
+
+## Policy gradient
+
+When we want to optimize the weights we need the <span style="color: red;"><strong>gradient of the target function</strong></span> (<u>direction and magnitude of the steepest increase</u>)
+
+n-dimensional 
+
+$f:x \rightarrow \mathbb{R}^n$, then $\nabla_x f= 
+\begin{pmatrix}
+\frac{\delta f}{\delta x_1} \\
+\frac{\delta f}{\delta x_2} \\
+\vdots \\
+\frac{\delta f}{\delta x_n} \\
+\end{pmatrix}
+$
+
+
+We want to calculate
+
+
+$\nabla_{\Theta} J(\Theta)$
+
+### 1. Express the expected value as integral
+
+With the trajectory sampled by the policy ($\tau \thicksim \pi_{\Theta}$) we express the expected value of the reward as the product of all possible (integral for continuos, sum for discrete)
+
+* the <span style="color: red;"><strong>value of the function</strong></span> for that sample $\tau$: $R(\tau)$
+* the <span style="color: red;"><strong>outcome</strong></span> (the result of the sampling process): $\pi_{\Theta}(\tau)$
+
+$ J(\Theta) = \int{R(\tau)\pi_{\Theta}(\tau)d\tau}  $
+
+We can assume regularity of the policy function (monotone continuos), so we transfer the gradient for the $\Theta$ dependent part
+
+$\nabla J(\Theta) = \int R(\tau) \nabla\pi_{\Theta}(\tau)d\tau$
+
+### 2. Use the log gradient properties
+
+f we apply a <span style="color:red">**log derivative trick**</span>: 
+* $\nabla log(f)=\frac{\nabla f}{f}$ we can write
+* $\nabla (f)= f \cdot \nabla log(f)$
+* so $\nabla_{\Theta}\pi_{\Theta}(\tau)=\pi_{\Theta}\nabla_{\Theta} \log{\pi_{\Theta}}$
+
+So
+
+$\nabla J(\Theta) = \int R(\tau)\nabla_{\Theta} \log{\pi_{\Theta}(\tau)} \pi_{\Theta}(\tau)d\tau = $
+
+This is the <u>expected value</u> of (with the same outcome $\pi_{\Theta}(\tau)$)
+
+> $=\mathbb{E}_{\tau \thicksim \pi_{\Theta}}[R(\tau)\nabla_{\Theta} \log{\pi_{\Theta}(\tau)}]$
+
+
+### Intuition
+
+* The gradient is by definition the direction in which the function increases fastest
+
+* $\nabla_\Theta \pi$ is by definition the direction in which $\pi(\tau)$ increases fastest. Now $\frac{1}{\pi}$ is just a positive scalar (probabilities are $>0$), and multiplying a vector by a positive scalar changes its length but not its direction: 
+
+* $$\nabla\log\pi = \tfrac{1}{\pi}\nabla\pi \quad\Longrightarrow\quad \text{same direction as } \nabla\pi$$
+
+* $R(\tau) > 0$: step along the direction, so $\tau$ <span style="color: red;"><strong>  becomes more likely</strong></span>.
+
+
+* $R(\tau) < 0$: the scalar flips the direction, so you step against it and $\tau$ <span style="color: red;"><strong> becomes less likely</strong></span>.
+
+* Larger $|R|$ means a <span style="color: red;"><strong>bigger push</strong></span>.
+
+> The gradient of the objective function is such that penalizes (reduces the probability) of trajectorys with negative rewards, increasing probability of trajectories of negative rewards.
+
+## Vanilla response -  Monte Carlo algorithm
+
+We want <span style="color: red;"><strong>a way to update the weights of our model</strong></span> based on the reward model output.
+
+### A vanilla algorithm 
+
+A typical algorithm of gradient ascend (no descend because we are maximizing the target function) would be:
+
+* **STEP 1**: Sample a response of the model from its distribution
+
+$$ y  \thicksim \pi_{\Theta}(\cdot|x) \: \text{with} \: x \thicksim \mathcal{D}$$
+
+* **STEP 2**: calculate the reward given the input prompt and the response
+
+$$R = R(x,y)$$
+
+* **STEP 3**: compute the log probability gradient
+
+$$ g=R \nabla log \pi_{\Theta}(y|x) $$
+
+* **STEP 4**: update step (with + to maximize) of the model parameters
+
+$$ \Theta_{NEW}= \Theta_{OLD} + \alpha g$$
+
+### Algotithm problems
+
+* STEP 1 is <span style="color: red;"><strong>very expensive step</strong></span>: we need to wait for the complete sequence of tokens to be generated (cannot be parallelized) 
+
+29:57  IMPORTANCE SAMPLING RATIO
+
+Explain negative rewards response in chatgpt
+
+
+
+
+
+* The gradient becomes: $\nabla_{\Theta}(J(\Theta))=\sum_y p_{\Theta}(y)\nabla_{\Theta}\log{ p_{\Theta}(y)}R(y)$ which is
+
+> $$\nabla_{\Theta}(J(\Theta)) = \mathbb{E}_{y \sim p_{\Theta}}[R(y)\nabla_{\Theta}\log{ p_{\Theta}(y)}]$$
+
+The $\nabla_{\Theta}\log{ p_{\Theta}(y)}$ is called  <span style="color:red">**score function**</span>
+
+> So the gradient is the expected value of the product of the return and the score function for each
+> completion.
+
+Each term pairs a direction (<u>the score</u>) with a weight (<u>the reward</u>): the score points toward making that rollout’s completion more likely, and the
+reward sets how much that direction counts.
+
+
+
 
 
 
