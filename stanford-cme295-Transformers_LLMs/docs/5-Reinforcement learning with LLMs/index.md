@@ -281,10 +281,11 @@ The anwer is correct so it will get <u>a positive reward incentivising all the t
 The model of the policy it is already quite good, we don't want to have regressions just to "<u>try to satisfy the reward function</u>" (sometimes <u>the reward is not aligned with the end goal</u>).
 
 
-## PPO - Proximal Policy Optimization
+## Optimization Algoritm: PPO - Proximal Policy Optimization
 
 * <span style="color:red"><strong>Proximal</strong></span> -> not too far to the original policy
-* Maximize <span style="color:red"><strong>advantages</strong></span>
+* Maximize <span style="color:red"><strong>advantages (training value function)</strong></span>
+* Limit <span style="color:red"><strong>big deviation from the original policy</strong></span> (Clipping or KL penalty)
 
 ### Value function and advantage
 
@@ -342,9 +343,66 @@ The same happens when $A<0$ we don't want the gradient step to be too large
 
 ![alt text](img/rho_clipping_a_negative.png)
 
-### Prevent large gradient updates 2 - KL penalty
+### Prevent large gradient updates 2 - 
 
-58:00 KL penalty
+#### The KL divergence operator 
+
+The KL divergence operator quntifies the "distance" between two probability 
+distributions $P$ and $Q$.
+
+![alt text](img/kl_divergence.png)
+
+#### KL penalty (Penalize difference in policy distributions)
+
+In the case of PPO, the two distributions are $\pi_{\Theta}$ ($P$) and $\pi_{REF}$ ($Q$)
+
+<u>Note</u>: in this case $\pi_{REF}$ is a sepatated fixed policy, not like 
+$\pi_{OLD}$ of clipping, that is the same model outputting a reused batch of input sequences.
+
+
+The formulation of the target function becomes 
+
+
+$$J(\theta)=\mathbb{E}_{\tau\sim\pi_\theta}\left[R(\tau)-\beta D_\mathrm{KL}\left(\pi_\theta\|\pi_{\text{ref}}\right)\right]=\mathbb{E}_{\tau\sim\pi_\theta}\left[R(\tau)-\beta\log\frac{\pi_\theta(\tau)}{\pi_{\text{ref}}(\tau)}\right]$$
+
+so we have a <span style="color:red"><strong>modified reward </strong></span>
+
+$$
+\boxed{
+R_{\text{KL}}(\tau)=
+R(\tau)-\beta\log
+\frac{\pi_\theta(\tau)}
+  {\pi_{\text{ref}}(\tau)}
+}
+$$
+
+We can interpret this as follows:
+- If the current policy assigns a trajectory a higher probability than the reference policy, it receives a penalty.
+- If the current policy assigns it a lower probability, the KL contribution is negative, so subtracting it increases the modified reward.
+- If both policies assign the same probability, there is no penalty.
+
+> The model is therefore encouraged to improve its reward while staying relatively close to its original behavior.
+
+#### The coefficent $\beta$
+
+The coefficient $\beta$ controls the trade-off between reward maximization and preserving the reference policy. 
+- Small $\beta$:the model prioritizes reward and can move further from the reference policy.
+- Large $\beta$:the model prioritizes staying close to the reference policy.
+
+#### Disadvantage with PPO - value function
+
+> PPO requires training a value funcion next to the policy which is a lot of a hassle
+
+## GRPO - Group Related Policy Optimization
+
+* <span style="color:red"><strong>maximize advantage without a training value function</strong></span> (as done by PPO)
+* * Limit <span style="color:red"><strong>big deviation from the original policy</strong></span>
+
+
+
+
+
+
 
 
 
