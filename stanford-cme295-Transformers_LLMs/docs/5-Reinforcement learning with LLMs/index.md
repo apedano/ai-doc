@@ -307,8 +307,8 @@ This is a <span style="color:red"><strong>token level</strong></span> estimation
 
 $$A(x,y_{<t},y_t)=V^\pi(x,y_{\leq t})-V^\pi(x,y_{<t})$$
 
-* it is <u>approximated</u> because the fact that the current token is given can influence the possible futre token value functions. The real formulation includes a sort of backward contribution from future tokens into the current ones  
-* it is also <u>baseline based</u>, because it is given by the different with previous values.
+* it is <u>approximated</u> because the fact that the current token is given can influence the possible futre token value functions. The real formulation includes a sort of backward contribution from future tokens into the current ones. In real implementaions, an operator called <span style="color:red"><strong>GAE (Generalized Advantage Estimator)</strong></span> is used $GAE(r,v) \rightarrow A$
+* it is also <u>baseline based</u>, because it is given by the difference with previous values.
 
 > the <u>value model</u> (MLP) is trained at the same time with the policy so that training policy weight update influences the value model training and vice versa
 
@@ -396,16 +396,86 @@ The coefficient $\beta$ controls the trade-off between reward maximization and p
 ## GRPO - Group Related Policy Optimization
 
 * <span style="color:red"><strong>maximize advantage without a training value function</strong></span> (as done by PPO)
-* * Limit <span style="color:red"><strong>big deviation from the original policy</strong></span>
+*  Limit <span style="color:red"><strong>big deviation from the original policy</strong></span>
+
+### Advantage witout a value function
+
+>The advantage is calculated over a number of outputs from the training policy 
+given the prompt. 
+
+It is a king of avarage of the rewards
+
+* Given prompt $x$ $G$ outputs are generated $o_1, o_2, \dots,o_G$ <span style="color:red"><strong>group</strong></span>
+* For each observation $(x, o_i)$ the advantage is 
+
+$$\hat{A_i}=\frac{R(x,o_i)-mean(R(x,o_0),R(x,o_1),\dots,R(x,o_G))}{std(R(x,o_0),R(x,o_1),\dots,R(x,o_G))}$$
+
+It is a standardized avarage of the current observation, giving a measurement on how the observation performs respect to the group
+
+The target function contains both clipping and KL penalty
+
+![alt text](img/grpo_target_function.png)
+
+### Differences between GRPO and PPO
+
+* Yellow boxes are training models
+* Blue boxes are fixed
+* The backward arrows indicate the backpropagation step for the update step
+
+![alt text](img/grpo_diagram.png)
+
+
+![alt text](img/ppo_diagram.png)
+
+* GRPO does not need a training value model (less overhead) 
+* GRPO uses a completion level advantage estimation
+* PPO uses a token based value function to calculate advantage
+
+* Both GRPO and PPO use IMPORTANCE SAMPLING ratio from $\pi_{OLD}$
+* Both apply clippling to decrease the gradient magnitude
+* both use KL penalty from a reference policy  $\pi_{REF}$
+
+
+### Drawback on completion based advantage
+
+One of the major issues with <span style="color:red"><strong>GRPO is that it does not have a toekn level advantage function formulation</strong></span>
+
+Consider the example with the reasoning (CoT) steps
+
+x = `Teddy is in a sealed box. The box moves to
+the kitchen. Where is Teddy?`
+
+
+| Output          | Step 1                                                         | Step 2                                                          | Answer                                                                   |
+| :-------------- | :------------------------------------------------------------- | :-------------------------------------------------------------- | :----------------------------------------------------------------------- |
+| *O*<sub>1</sub> | <span style="color:green">Teddy stays in the box</span>        | <span style="color:green">The box moves to the kitchen</span> | <span style="background-color:#d9ead3;padding:2px 0.35em">Kitchen</span> |
+| *O*<sub>2</sub> | <span style="color:red">Teddy climbs out of the box</span> | <span style="color:red">Teddy walks to the kitchen</span>   | <span style="background-color:#d9ead3;padding:2px 0.35em">Kitchen</span> |
+| *O*<sub>3</sub> | <span style="color:green">Teddy stays in the box</span>      | <span style="color:red">The box stays in the room</span>    | <span style="background-color:#f4cccc;padding:2px 0.35em">Room</span>    |
+| *O*<sub>4</sub> | <span style="color:red">Teddy climbs out of the box</span> | <span style="color:red">Teddy stays in the room</span>      | <span style="background-color:#f4cccc;padding:2px 0.35em">Room</span>    |
+
+The <span style="color:red"><strong>reward promotes the final answer regardless of intermediate faulty steps in the output</strong></span>.
+
+* this makes the training <span style="color:red"><strong>noisy</strong></span>
+* furthermore GRPO learns on everage of groups of output that makes the learning <span style="color:red"><strong>slow</strong></span>
+
+
+### Desiderata
+
+* On-policy training (we don't rely on an external fixed model to train the policy)
+* Token level credit assignement (advantage)
+* Avoid additional model training (Value function on PPO)
+
+
+In the function  ![alt text](img/grpo_target_function.png)
+
+## On policy distillation
 
 
 
 
-
-
-
-
-
+-------------
+END OF LESSON
+-------------
 
 * The gradient becomes: $\nabla_{\Theta}(J(\Theta))=\sum_y p_{\Theta}(y)\nabla_{\Theta}\log{ p_{\Theta}(y)}R(y)$ which is
 
@@ -672,7 +742,7 @@ We know a LLM (mostly decoder-only) transformer based produces probabilities
 
 
 | Rule | Name                           | Expression                                                                                                                                               | Used in    |
-|------|--------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| ---- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | A    | Log-derivative                 | $\displaystyle \frac{d}{dx}\ln f(x)=\frac{f'(x)}{f(x)}\;\Longrightarrow\;\nabla f=f\,\nabla\ln f$                                                        | Steps 1, 4 |
 | B    | Log of a quotient              | $\displaystyle \ln\frac{x}{y}=\ln x-\ln y$                                                                                                               | Step 3     |
 | C    | Log undoes exp                 | $\displaystyle \ln e^{x}=x$                                                                                                                              | Step 3     |
