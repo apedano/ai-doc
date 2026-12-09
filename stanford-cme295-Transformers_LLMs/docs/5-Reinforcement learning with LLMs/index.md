@@ -446,12 +446,12 @@ x = `Teddy is in a sealed box. The box moves to
 the kitchen. Where is Teddy?`
 
 
-| Output          | Step 1                                                         | Step 2                                                          | Answer                                                                   |
-| :-------------- | :------------------------------------------------------------- | :-------------------------------------------------------------- | :----------------------------------------------------------------------- |
-| *O*<sub>1</sub> | <span style="color:green">Teddy stays in the box</span>        | <span style="color:green">The box moves to the kitchen</span> | <span style="background-color:#d9ead3;padding:2px 0.35em">Kitchen</span> |
-| *O*<sub>2</sub> | <span style="color:red">Teddy climbs out of the box</span> | <span style="color:red">Teddy walks to the kitchen</span>   | <span style="background-color:#d9ead3;padding:2px 0.35em">Kitchen</span> |
-| *O*<sub>3</sub> | <span style="color:green">Teddy stays in the box</span>      | <span style="color:red">The box stays in the room</span>    | <span style="background-color:#f4cccc;padding:2px 0.35em">Room</span>    |
-| *O*<sub>4</sub> | <span style="color:red">Teddy climbs out of the box</span> | <span style="color:red">Teddy stays in the room</span>      | <span style="background-color:#f4cccc;padding:2px 0.35em">Room</span>    |
+| Output          | Step 1                                                     | Step 2                                                        | Answer                                                                   |
+| :-------------- | :--------------------------------------------------------- | :------------------------------------------------------------ | :----------------------------------------------------------------------- |
+| *O*<sub>1</sub> | <span style="color:green">Teddy stays in the box</span>    | <span style="color:green">The box moves to the kitchen</span> | <span style="background-color:#d9ead3;padding:2px 0.35em">Kitchen</span> |
+| *O*<sub>2</sub> | <span style="color:red">Teddy climbs out of the box</span> | <span style="color:red">Teddy walks to the kitchen</span>     | <span style="background-color:#d9ead3;padding:2px 0.35em">Kitchen</span> |
+| *O*<sub>3</sub> | <span style="color:green">Teddy stays in the box</span>    | <span style="color:red">The box stays in the room</span>      | <span style="background-color:#f4cccc;padding:2px 0.35em">Room</span>    |
+| *O*<sub>4</sub> | <span style="color:red">Teddy climbs out of the box</span> | <span style="color:red">Teddy stays in the room</span>        | <span style="background-color:#f4cccc;padding:2px 0.35em">Room</span>    |
 
 The <span style="color:red"><strong>reward promotes the final answer regardless of intermediate faulty steps in the output</strong></span>.
 
@@ -513,281 +513,132 @@ So we can summerize
 
 For instance, in the generated tokens in the previous example, `climbs` and `stays` are penalized by the teacher
 
-continue on https://chatgpt.com/c/6b18169c-7860-83ea-9edd-e370b6546192
 
--------------
-END OF LESSON
--------------
+### Target function
+The target function becomes
 
-* The gradient becomes: $\nabla_{\Theta}(J(\Theta))=\sum_y p_{\Theta}(y)\nabla_{\Theta}\log{ p_{\Theta}(y)}R(y)$ which is
+$\boxed{\mathcal{L}_{reverse}=\mathbb{E}_{y\sim p_S}\left[\log\frac{p_S(y|x)}{p_T(y|x)}\right]=\sum_y p_S(y|x)\log\frac{p_S(y|x)}{p_T(y|x)}}
+$
 
-> $$\nabla_{\Theta}(J(\Theta)) = \mathbb{E}_{y \sim p_{\Theta}}[R(y)\nabla_{\Theta}\log{ p_{\Theta}(y)}]$$
+> This is <span style="color:red"><strong>on-policy</strong></span> because the student is learning by its own behavior
 
-The $\nabla_{\Theta}\log{ p_{\Theta}(y)}$ is called  <span style="color:red">**score function**</span>
+>This is the fundamental reason Reverse KL is associated with on-policy distillation.
 
-> So the gradient is the expected value of the product of the return and the score function for each
-> completion.
+### Example
 
-Each term pairs a direction (<u>the score</u>) with a weight (<u>the reward</u>): the score points toward making that rollout’s completion more likely, and the
-reward sets how much that direction counts.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-> The same way we have the <span style="color:red">**completion probability**</span>:
-> $p_{\Theta}(y | x) = \prod_{t=1}^Tp_{\Theta}(y_t|x, y_{\lt t})$
-
-The product of all the probability of the current token geneated at time $t$, given the input and all the
-previous tokens ($\lt t$)
-
-Generating a completion traces one path through a tree of possible continuations.
-
-### Return / reward function
-
-For reasoning tasks, the **reward function** is often a verifier $R(x,y)$  if the final answer is correct and
-
-$$
-R(x,y)\colon
-\left\{
-\begin{array}{rcl}
-\mathbf{1} & \longrightarrow & \text{correct answer} \\
-\mathbf{0} & \longmapsto & \text{otherwise}
-\end{array}
-\right.
-$$
-
-This setup is often called RL with verifiable rewards (RLVR). Math problems with a known answer and coding tasks with
-unit tests are common examples.
-
-![return.png](img/return.png)
-
-### The objective function of RL
-
-#### Expectation as average reward
-
-> Our goal is to find the parameters θ (parameters of LLM) that maximize the expected reward, which we call
-> the <span style="color:red">**objective J(θ)**</span>
-> $J(\Theta)=\mathbb{E}_{x \sim \mathcal{D},y \sim p_{\Theta}(\cdot| x)}[R(x,y)]$
-
-where
-
-* $x\sim\mathcal{D}$: a prompt $x$ drawn from a dataset (distribution) $\mathcal{D}$.
-* $y\sim p_\Theta(\cdot\mid x)$: a response $y$ sampled from the model with parameters $\Theta$, given the prompt. The dot means “the distribution over all $y$”.
-* $R(x,y)$: a scalar reward for that prompt/response pair (e.g. from a reward model).
-* $J(\Theta)$: the average reward the model earns. Training maximizes it.
-
-$$J(\Theta)=\mathbb{E}_{x\sim\mathcal{D},\,y\sim p_\Theta(\cdot\mid x)}[R(x,y)]=\sum_x \mathcal{D}(x)\sum_y p_\Theta(y\mid x)\,R(x,y)$$
-
-An expectation is $(probability) × (value)$ summed over outcomes.
-
-$$\mathbb{E}(A)=\sum a \cdot P(a)=a_1 \cdot p(a_1) + a_2 \cdot p(a_2) + \cdots a_k \cdot p(a_k)$$
-
-Here the outcomes are pairs $(x,y)$ with probability $\mathcal{D}(x)\,p_\Theta(y\mid x)$.
-
-#### Fix the prompt
-
-We fix the prompt (it is impossible to estimate all possible prompts given to an LLM) <span style="color:red">**$\mathcal{D}(x)=1$**</span>
-
-$$J(\Theta)=\sum_y p_\Theta(y)\,R(y)$$
-
-In general RL, an agent collects a reward after each of many actions, and the objective is the expected total reward
-over an episode, often discounted.
-<u>Generating a completion is an episode where each token is an action and the only reward comes at the end</u>, so the
-total is just $R(y)$
-
-### The policy gradient (gradient with respect policy parameters)
-
-To improve the model, we want to follow the gradient of the objective, $\nabla_\Theta J(\Theta)$  the direction in
-parameter space that most increases the expected reward.
-
-Written out, the objective is a sum over every possible completion:
-
-$$\nabla_{\Theta}(J(\Theta))=\nabla_{\Theta}\sum_y p_{\Theta}(y)R(y)=\sum_y \nabla_{\Theta}p_{\Theta}(y)R(y)$$
-
-
-if we apply a <span style="color:red">**log derivative trick**</span>: 
-* $\nabla log(f)=\frac{\nabla f}{f}$ we can write
-* $\nabla (f)= f \cdot \nabla log(f)$
-* so $\nabla_{\Theta}p_{\Theta}(y)=p_{\Theta}\nabla_{\Theta} \log{p_{\Theta}}$
-* The gradient becomes: $\nabla_{\Theta}(J(\Theta))=\sum_y p_{\Theta}(y)\nabla_{\Theta}\log{ p_{\Theta}(y)}R(y)$ which is
-
-> $$\nabla_{\Theta}(J(\Theta)) = \mathbb{E}_{y \sim p_{\Theta}}[R(y)\nabla_{\Theta}\log{ p_{\Theta}(y)}]$$
-
-The $\nabla_{\Theta}\log{ p_{\Theta}(y)}$ is called  <span style="color:red">**score function**</span>
-
-> So the gradient is the expected value of the product of the return and the score function for each
-> completion.
-
-Each term pairs a direction (<u>the score</u>) with a weight (<u>the reward</u>): the score points toward making that rollout’s completion more likely, and the
-reward sets how much that direction counts.
-
-![monte_carlo_example.png](img/monte_carlo_example.png)
-
-Because all completions share a total probability of 1, B’s and C’s gains come from elsewhere, here mostly from
-completions nobody sampled.
-
-A barely changes, because it shares everything up to “340 +” with B, so reinforcing B also lifts most of A’s path.
-
-The numbers are only illustrative: B and C are pushed up, but how every other completion moves depends on how the
-model’s parameters are shared.
-
-> Policy gradient is supervised fine-tuning on your own samples, weighted by reward. With +1/0 rewards, as in the figure
-> above, it is literally SFT on the correct completions, so incorrect completions are never pushed down directly; they
-> only lose share.
-
-### Monte Carlo policy gradient
-
-The calculation of the expected value requires the average of all possible completions, given the prompt, which is
-computationally not feasible.
-
-We rather use the 
-
-<span style="color:#FF0000">**Monte Carlo estimate from N randomly sampled trajectories/completions**</span>
-
-
-$$J(\Theta) \approx \frac{1}{N}\sum_{i=1}^{N}R(y_{i})\nabla_{\Theta}\log{ p_{\Theta}(y_i)} \text{ where } y_{i} \sim p_{\Theta} $$
-
-> It estimates the gradient by averaging over complete sampled rollouts, using each one’s actual reward rather than a
-> learned estimate of how good it was.
-
-
-### From sequence to tokens
-
-With the Monte Carlo estimate we can write the objective function as
-
-$$J(\Theta) \approx \frac{1}{N}\sum_{i=1}^{N}R(y_{i})\nabla_{\Theta}\log{ p_{\Theta}(y_i)} \text{ where } y_{i} \sim p_{\Theta} $$
-
-* we must consider the token contribution to the completion for each timestamp
-* the reward function is still about the completion, is is not declined to the single token
-* so we elaborate the score function based on the token
-
-
-<span style="color:red">**The score function for a single completion $\nabla_{\Theta}\log{ p_{\Theta}(y)}$ brakes down to a sum of per-token
-log-probabilities (one term per token)**</span>
-
-$$\nabla_{\Theta}\log{ p_{\Theta}(y_i)}=\sum_{t=1}^T\nabla_{\Theta}\log{ p_{\Theta}(y_t|y_{\lt t})}$$
-
-* each term is the **score of each token**: the direction that most increases the probability of choosing $y_t$, given the
-  previous generation and the prompt
-
-For example, the current generation is until `340 +`, the LLM will generate a prob distribution for each token $v$ in
-the vocabulary, so that for each we have a corresponding logit 
-
-#### Derivative with respect to the logits of Softmax gradient in Claude
-
-$p_v=p_{\Theta}(v|y_{\lt t})$ and $s_v=\nabla_{\Theta}\log{p_{v}}$
- 
-$z_v \rightarrow p_v=softmax(z_v) = \frac{e^{z_v}}{\sum_ie^{z_i}}$
-
-So we can rewrite the score function )for each completion that we fix with $y$ and not $y_i$
-
-
-
-$$\nabla_{\Theta}\log{ p_{\Theta}(y)}=\sum_{t=1}^T\nabla_{\Theta}\log{p_{\Theta}(y_t|y_{\lt t})}$$
-
-but, for each time $t$
-
-$$\nabla_{\Theta}\log{ p_{\Theta}(y_t|y_{\lt t})}=\nabla_{\Theta}\log{ \frac{e^{z_t}}{\sum_k e^{z_k}}}=\frac{\delta }{\delta e^{z_u}}\log{e^{z_t}} -\frac{\delta }{\delta e^{z_u}} \log {\sum_k e^{z_k}}$$
-
-* The first term becomes $\frac{\delta }{\delta e^{z_u}}e^{z_t}$ which is $1[t=u]$
-* The second term $\frac{\delta }{\delta e^{z_u}} \log{\sum_k e^{z_k}}$ for the derivation rule $\frac{\partial}{\partial z_u}\ln S=\frac{1}{S}\cdot\frac{\partial S}{\partial z_u}$ becomes
-$\frac{1}{\sum_k e^{z_k}}\frac{\partial}{\partial z_u}\sum_k e^{z_k} \: (\alpha)$
-* The term $\frac{\partial}{\partial z_u}\sum_k e^{z_k}$ is not null only for $k=u$ and it is $\frac{\partial}{\partial z_u}e^{z_u}=e^{z_u} \: (\beta)$
-* so the last two $(\alpha)(\beta)$ are: $\frac{1}{\sum_k e^{z_k}}e^{z_u}=p_u$ 
-
-So, putting everything together we have the score  $s_t=$ 
-
-> $$s_t=\sum_u(1[t=u]-p_u)\nabla z_u$$
-
-![token_scores.png](img/token_scores.png)
-
-<u>GRAY</u>: the softmax probabilities generated at time step $t$ by the policy for the specific token in the completion
-(58 for A and 68 for B)
-
-<u>PURPLE</u>: the own logit gradient calculated via the score 
-
-In the picture we have two completions $A$ and $B$ and we look, at the same time step 
-$t$, the vocabulary tokens probabilities. In the completions we take the probability generated by the policy
-at that time step $t$ (softmax) 
-
-
-
-* A: <span style="color:gray">**$p(58|17, x, 24, =, \cdots)=p_{58}=0.07$**</span> (unlikely token, $R_A=0$) so, since $t=u$ we get <span style="color:purple">**$s_t=1-p_{58}=0.93$**</span>
-* B: <span style="color:gray">**$p(68|17, x, 24, =, \cdots)=p_{68}=0.82$**</span> so, since $t=u$ we get <span style="color:purple">**$s_t=1-p_{68}=0.18$**</span>
-
-
-If we apply the rewards $R\cdot(1-p)$
-
-* A: $R\cdot(1-p_{58})=0\times0.93$
-* B: $R\cdot(1-p_{68})=1\times0.18$
-
-So, when the reward is 1, we can calculate how the token distribution and the score in the target function changes the 
-scores for all the token in the same time step (the same when 68 was generated).
-
-The score gradient gives a boost of 0.18 to the generated token, penalizing of $-p_u$ the other softmax token values
-(this way the total sum will be always 1). In the picture the rest of the $~150k$ tokens share the -0.05 remaining probability
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<span style="color:#FF0000">**TBC**</span> with Claude explanation of the image
-
-
-
-
+Suppose the teacher knows two ways to solve a mathematical problem:
+1. A long explanation using algebra.
+2. A short explanation using a clever identity.
   
+The student currently knows only the algebraic approach.
+
+**Off-policy distillation**:
+
+The teacher generates examples using both approaches. The student must learn to reproduce the teacher's overall distribution, including both strategies.
+
+**On-policy distillation**:
+
+The student generates its own algebraic solution. The teacher evaluates the student-generated tokens and provides feedback about how probable they are under the teacher's distribution.
+
+The student learns to improve its own behavior, rather than necessarily learning every behavior the teacher can exhibit.
+
+This is particularly useful when the teacher and student have different capabilities or when the teacher's full response distribution is too broad for the student to reproduce.
+
+### Token level distillation
+
+we can extend the distillation at level of the token
+
+$\boxed{\mathcal{L}_{reverse}=\sum_y\sum_{t=1}^T p_S(\cdot |x,y_{<t})\log\frac{p_S(\cdot|x,y_{<t})}{p_T(\cdot|x,y_{<t})}}
+$
+
+This has two important characteristics:
+1. The <span style="color:red"><strong>student generates the sequence</strong></span>, determining the contexts $y_{<t}$ on which it is trained.
+2. At every context, <span style="color:red"><strong>the teacher provides a probability distribution over the next possible tokens</strong></span>.
+
+On-policy distillation exposes the student to the contexts it actually creates.
+
+### The gradient of the target function
+
+$\boxed{\mathcal{L}(\theta)=\sum_y p_S(y|x;\theta)\log\frac{p_S(y|x;\theta)}{p_T(y|x)}}$
+
+The gradient with the product rule <span style="color:red"><strong>∇ ( f ⋅ g ) = ∇ f ⋅ g + f ⋅ ∇ g</strong></span>
+
+
+$
+\begin{aligned}
+\nabla_\theta\mathcal{L}
+=&
+\sum_y \nabla_\theta p_S(y)
+\log\frac{p_S(y)}{p_T(y)}
+\\
+&+
+\sum_y p_S(y)
+\nabla_\theta\log\frac{p_S(y)}{p_T(y)}
+\end{aligned}
+$
+
+in the first term we can use the <span style="color:red"><strong>log rule ∇f=f ∇ log(f)  $(\alpha)$</strong></span> we have
+
+$\nabla_\theta p_S(y)=p_S(y)\nabla_\theta\log p_S(y)$
+
+the second term has the teacher fixed, its distribution does not depend on $\theta$, so:
+
+$\nabla_\theta\log\frac{p_S(y)}{p_T(y)}=\nabla_\theta\log p_S(y)$
+
+so we have 
+
+$
+\begin{aligned}
+\nabla_\theta\mathcal{L}
+=&
+\sum_y p_S(y)\nabla_\theta\log p_S(y)\log\frac{p_S(y)}{p_T(y)}
+\\
+&+
+\sum_y p_S(y)
+\nabla_\theta\log p_S(y)
+\end{aligned}
+$
+
+on the <u>second term</u> we apply <span style="color:red"><strong>$(\alpha)$</strong></span> 
+
+$\sum_y p_S(y)\frac{\nabla_\theta p_S(y)}{p_S(y)}=\sum_y \nabla_\theta p_S(y)=\nabla_\theta \sum_y p_S(y)$
+
+but $\sum_y p_S(y)=1$ so $\nabla_\theta \sum_y p_S(y)=0$
+
+This removes the entire second term.
+
+the <span style="color:red"><strong>gradient</strong></span> is then 
+
+
+$\boxed{\nabla_\theta \mathcal{L}(\theta)=\sum_y p_S(y)\nabla_\theta\log p_S(y)\log\frac{p_S(y)}{p_T(y)}}$
+
+or in expected value notation
+
+$\boxed{\nabla_\theta \mathcal{L}(\theta)=\mathbb{E}_{y\sim p_S}\left[ \nabla_\theta\log p_S(y)\log\frac{p_S(y)}{p_T(y)} \right]}$
+
+### The distillation reward $R_{distil}(y)$
+
+In the policy gradient we have seen that the target function is
+
+<span style="color:red"><strong>policy gradient function</strong></span>
+
+$\nabla_\theta J(\theta)=\mathbb{E}_{y\sim p_S}\left[R(y)\nabla_\theta\log p_S(y)\right]$
+
+if we compare it with the on-policy distillation target function gradient we can extract a reward function 
+
+$\boxed{ R_{distil}(y)= \log\frac{p_S(y)}{p_T(y)}}$
+
+Considering the <u>weight update rule</u> for the SGD 
+
+$\theta_{\text{new}}=\theta_{\text{old}}-\alpha\nabla_\theta\mathcal{L}$
+
+we have the following cases
+
+| Distillation reward                            | Weight update contribution             | Effect                                         | Intuition     |
+| :--------------------------------------------- | :------------------------------------- | ---------------------------------------------- | --- |
+| Positive  $p_S(y)>p_T(y)$ so $R_{distil}(y)>0$ | $-\alpha R(y)\nabla_\theta\log p_S(y)$ | Decrease the probability of the sampled output |The student generates an output more frequently than the teacher would. The optimization pushes the student away from that output     |
+| Negative  $p_S(y),p_T(y)$, so $R_{distil}(y)<0$ | $+\alpha \cdot abs(R(y))\nabla_\theta\log p_S(y)$                                        |   Increase the probability of the sampled output                                              | The student generates an output less frequently than the teacher would. The optimization pushes the student towards that output.    |
 
 
 
 
-
-We calculate the derivative with a <span style="color:#FF0000">**trick for logs derivative**</span>: $\delta \log{f}=\delta f /f \rightarrow $ <span style="color:#FF0000">**$\delta f=f \delta \log{f}$**</span>  
-
-
-
-
-
-
-
-
-
-We know a LLM (mostly decoder-only) transformer based produces probabilities 
-
-
-
-
-
-
-
-
-
-
-
-| Rule | Name                           | Expression                                                                                                                                               | Used in    |
-| ---- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| A    | Log-derivative                 | $\displaystyle \frac{d}{dx}\ln f(x)=\frac{f'(x)}{f(x)}\;\Longrightarrow\;\nabla f=f\,\nabla\ln f$                                                        | Steps 1, 4 |
-| B    | Log of a quotient              | $\displaystyle \ln\frac{x}{y}=\ln x-\ln y$                                                                                                               | Step 3     |
-| C    | Log undoes exp                 | $\displaystyle \ln e^{x}=x$                                                                                                                              | Step 3     |
-| D    | Derivative of exp inside a sum | $\displaystyle \frac{d}{dz}e^{z}=e^{z},\qquad \frac{\partial}{\partial z_k}\sum_j e^{z_j}=e^{z_k}$                                                       | Step 4     |
-| E    | Multivariable chain rule       | $\displaystyle \frac{\partial\log\pi(a)}{\partial\theta_{m,i}}=\sum_k\frac{\partial\log\pi(a)}{\partial z_k}\,\frac{\partial z_k}{\partial\theta_{m,i}}$ | Step 5     |
-| F    | Derivative of a linear layer   | $\displaystyle z_k=\sum_i\theta_{k,i}s_i\;\Longrightarrow\;\frac{\partial z_k}{\partial\theta_{m,i}}=\delta_{km}\,s_i$                                   | Step 5     |
