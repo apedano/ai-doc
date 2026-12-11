@@ -164,11 +164,13 @@ Define reusable style templates for multi-node styling.
 
 ```mermaid
 flowchart LR
-    classDef success fill:#d4edda, stroke: #28a745, color: #155724;
-    classDef danger fill:#f8d7da, stroke: #dc3545, color: #721c24;
-    classDef warning fill:#fff3cd, stroke: #ffc107, color: #856404;
+    classDef success fill:#d4edda, stroke:#28a745, color:#155724;
+    classDef danger fill:#f8d7da, stroke:#dc3545, color:#721c24;
+    classDef warning fill:#fff3cd, stroke:#ffc107, color:#856404;
+    classDef info fill:#2196F3, stroke:#1565C0, stroke-width: 2px, color:#fff
     Node1[Passed]:::success --> Node2[Warning State]:::warning
     Node2 --> Node3[Critical Fail]:::danger
+    Node4[info]:::info
 
 ```
 
