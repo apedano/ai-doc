@@ -73,6 +73,8 @@ nav:
       - 4-LLM training/index.md
   - Reinforcement Learning RL:
       - 5-Reinforcement learning with LLMs/index.md
+  - Agentic AI:
+      - 6-AI agents/index.md
 
 
 
