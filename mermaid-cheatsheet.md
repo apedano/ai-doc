@@ -174,6 +174,22 @@ flowchart LR
 
 ```
 
+With inline styling
+
+```mermaid  
+flowchart LR
+    classDef class1 fill:#2a9d8f, stroke:#2a9d8f, stroke-width: 2px, color:#ffffff
+    classDef class2 fill:#e9c46a, stroke:#f4a261, stroke-width: 2px, color:#000000
+    classDef code fill:#000000, stroke:#ffffff, stroke-width: 2px, color:#ffffff
+
+    A[Where is Cuddy Bear?]:::class1
+    LLM:::class2 
+    F["call <code style="color:#53ff45">my_position()</code> with <code style="color:#53ff45">find_teddy_bear()</code>" ]:::code
+    A --> LLM
+    LLM --> F
+     
+```
+
 ---
 
 ## 6. Interaction & Tooltips
