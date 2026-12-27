@@ -508,12 +508,191 @@ flowchart LR
     C -- Yes --> R["Desired response produced consistently"]
 ```
 
-https://www.youtube.com/watch?v=nU2a2lm6vDE&t=3017s
+## Tool selection 
+
+**Conflicts in functions APIs**
+
+Due to the vastity of APIs available to the LLM, there might be overlaps for specific tasks: for the same prompt a Docs API or a Google Drive call could be used to generate the answer
+
+Conflicts can be <span style="color: green;"><strong>benign</strong></span>
+
+![alt text](img/benign_conflict.png)
+
+or non benign due to a misinterpretation of the prompt (`list_files` or using GPS via `find_teddy_bear`)
+
+![alt text](img/misinterpreted.png)
+
+Tool selection
+
+![alt text](img/tool_selection.png)
+
+
+* **user profile**: base selection of a certain use profile (engineer, architect, surgeon)
+* **settings**: potentially manually select the preferred tools to use per-user
+* **memory**, conversation: stored interactions and context could be the base for the selection of the tools
+
+* **router**: lightweight LLM trained to extract list of selected tools
+
+The resulting APIs list can be added to the context windows of the main LLM at inference time
+
+## Standardized with MCP (Model Context Protocol)
+
+> The protocol solves the problem of having to implement a standardized way of tool calling for multiple AI applications (models, IDEs etc..) aimed to use resusable functionalities. 
+
+MCP as a `USB-C` interface for AI applications: instead of implementing a different integration for every database, filesystem, API, or service, an AI application can connect to an MCP server through a <span style="color: red;"><strong>common protocol</strong></span>.
+
+![alt text](img/mcp_example.png)
+
+### MCP server
+
+The <span style="color: red;"><strong>MCP server</strong></span> acts as an adapter between the AI application and the underlying systems.
+
+An MCP server exposes three main types of capabilities/<span style="color: red;"><strong>buckets</strong></span>:
+1. <u>TOOLS</u> – Actions the LLM can execute. 
+2. <u>PROMPTS</u> – Reusable prompt templates that guide the LLM.
+3. <u>RESOURCES</u> – Data and contextual information the LLM can read.
+
+EXAMPLE: 
+
+Let's imagine an MCP server called `company-support` that provides access to an internal support system.
+
+### TOOLS
+
+| Tool | Description |
+|---|---|
+| `search_tickets` | Search support tickets |
+| `get_ticket` | Retrieve a ticket |
+| `close_ticket` | Close a ticket |
+| `create_ticket` | Create a new ticket |
+
+A tool has:
+- A name.
+- A description explaining what it does.
+- An input schema describing its arguments.
+- An implementation executed by the MCP server.
+
+Example tool definition (simplified):
+
+```
+{
+  "name": "search_tickets",
+  "description": "Search support tickets",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string"
+      },
+      "assignee": {
+        "type": "string"
+      }
+    },
+    "required": ["status"]
+  }
+}
+```
+
+As example the user inputs `Find all open tickets assigned to Alessandro.`, the client `company-support` 
+(MCP client) sends a `tools/call` request to the MCP server for `search_tickets` with the input
+
+```json
+{
+  "status": "open",
+  "assignee": "Alessandro"
+}
+```
+
+The <u>MCP server execute the call </u> to the requested tool and returns the output to the client
+
+```json
+{
+  "tickets": [
+    {
+      "id": 101,
+      "title": "Login failure",
+      "status": "open"
+    },
+    {
+      "id": 105,
+      "title": "Database timeout",
+      "status": "open"
+    }
+  ]
+}
+```
+
+the receiving LLM produces the response in natural language like `Alessandro has open tickets 101 and 105 assigned` 
+
+### PROMPTS
+
+Prompts are predefined templates that help users and applications perform common tasks consistently.
+
+Supppose to have the `analyze_incident` prompt in the example system (Its purpose is to guide the LLM through a structured incident investigation.)
+
+```json
+You are a senior support engineer.
+
+Analyze the following incident:
+
+Ticket ID: {ticket_id}
+
+Follow these steps:
+1. Identify the problem.
+2. Analyze the probable root cause.
+3. Identify related tickets.
+4. Suggest remediation steps.
+5. Produce a concise incident report.
+```
+
+The prompt provides a parameter `ticket_id` used in the client as
+
+```json
+{
+  "name": "analyze_incident",
+  "arguments": {
+    "ticket_id": "101"
+  }
+}
+```
+
+The server returns the prompt messages, which the client can include in the LLM conversation.
+
+The LLM then uses these instructions to perform the analysis.
+
+Important distinction: <span style="color: red;"><strong>A prompt is not an executable operation. It provides reusable instructions to the LLM</strong></span>.
+
+### RESOURCES – Information the LLM can access
+
+Resources expose contextual data through the MCP server.
+
+Think of them as standardized, addressable data sources.
+
+For example, the support MCP server might expose:
+
+| Resource URI | Description |
+|---|---|
+| `company://docs/support-policy` | Support policies |
+| `company://docs/architecture` | System architecture |
+| `company://tickets/101` | Ticket 101 details |
+| `company://metrics/availability` | Service availability |
+
+The MCP client calls the Server with the URI and gets the requested resources back from the client
+
+The MCP client can provide this information to the LLM as context.
+
+The LLM can then use it when answering questions or analyzing incidents.
+
+Important distinction: <span style="color: red;"><strong>Resources provide information; they do not represent operations to execute</strong></span>.
+
+### MCP flow example
+
+User prompt: `Investigate ticket 101, check our support policy, and suggest how to resolve it.`
+
+![alt text](img/mcp_flow.png)
 
 
 
-
-
+https://youtu.be/nU2a2lm6vDE?t=4722
 
 
 
