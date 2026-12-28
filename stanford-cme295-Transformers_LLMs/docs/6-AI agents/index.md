@@ -691,6 +691,200 @@ User prompt: `Investigate ticket 101, check our support policy, and suggest how 
 ![alt text](img/mcp_flow.png)
 
 
+## Prompt caching for costs optimization
+
+Tool calling requires additional token consumption for 
+doc chunks, tool definition, chunk context; all of these are added to the <u>context window so that means more token consumption and therefore more costs for the model</u>.
+
+Many models change 10x-40x less costs for chached prompts; 
+each model plan defines a TTL for prompt caching so that re-applying the same prompt withing that time range gets a cache hit. 
+
+Suppose the context window is composed of 
+
+```mermaid
+flowchart LR
+  classDef success fill:#d4edda, stroke:#28a745, color:#155724;
+
+    c1[User prompt] --> Sub1
+
+    subgraph Sub1 [Context Window]
+        direction LR
+        n1[Tool Definition]
+        n2[User context]
+        n3[User prompt]
+    end
+
+```
+
+The cache hit can be used for fixed parts of the windows context.
+
+
+
+* Tool definition is the result of the tool selection phase and we consider them fixed for multiple user prompt
+* User context contains info about the user (GPS position, current time, preferences) that might be useful for tool arguments extractions (they can be periodically renewed)
+
+> The model user does not see the entire context window. The model exposes only the user prompt part
+
+## Agent Harness
+
+> The combination of an <span style="color: red;"><strong>LLM model</strong></span> (the <u>brain</u>) and the <span style="color: red;"><strong>surrounding</strong></span> anabling the model to observe the environment and maked actions on it (<u>body and nervous system</u>)
+
+![alt text](img/harness_schema.png)
+
+## ReAct (Reason and Act)
+
+> Paradigm allowing a harness to solve tasks in a reactive way
+
+It is made of a loop 
+
+![alt text](img/react.png)
+
+A typical ReAct cycle looks like
+
+```
+Thought: What should I investigate?
+Action: kubectl get pods
+Observation: Pod is in CrashLoopBackOff
+
+Thought: I need to understand why it is restarting.
+Action: kubectl logs
+Observation: Failed to connect to database
+
+Thought: This looks like a database connectivity issue.
+Action: kubectl describe pod
+Observation: Database connection configuration is present.
+
+Thought: I have enough evidence to identify the likely cause.
+Final Answer: ...
+```
+
+## Harnes with React example
+
+### Scenario
+
+> "Investigate why my Kubernetes application `olo-kor-api` in namespace `olo-kor-el-ont` is failing, identify the root cause, and suggest a fix."
+
+### Architecture
+
+![alt text](img/harnes-react-arch.png)
+
+### Step 1: first ReAct iteration
+
+* **LLM (Thought)**: I need to understand the health of the application. First, inspect all pods in the namespace.
+
+* **LLM (Action)**: `kubectl get pods -n olo-kor-el-ont`
+
+* **Harness responsibilities**:
+1. Receives the tool call.
+2. Checks whether kubectl is an available tool.
+3. Checks execution permissions.
+4. Executes the command.
+5. Captures stdout and stderr.
+6. Returns the observation to the LLM.
+
+* **Observation**: 
+```
+NAME              READY   STATUS
+olo-kor-api-7c8f9 0/1     CrashLoopBackOff
+olo-kor-api-7c8f10 1/1    Running
+postgres-0        1/1     Running
+```
+
+### Step 2: second ReAct iteration
+
+* **LLM (Thought)**: One replica is crashing. The database pod `postgres-0` is running, so I should inspect the application logs before assuming the database itself is unhealthy.
+
+* **LLM (Action)**: `kubectl logs olo-kor-api-7c8f9 \
+  -n olo-kor-el-ont --previous`
+
+* **Harness action resolution**
+
+* **Observation**
+
+```
+ERROR HikariPool-1
+Connection attempt failed.
+
+Caused by:
+java.net.UnknownHostException:
+postgres-service
+```
+
+### Step 3: third ReAct iteration
+
+* **LLM (Thought)**: The application cannot resolve `postgres-service`. I should check whether this Kubernetes Service exists.
+
+* **LLM (Action)**: `kubectl get svc -n olo-kor-el-ont`
+
+* **Harness action resolution**
+
+* **Observation**
+```
+NAME                  TYPE
+postgres-db-service   ClusterIP
+olo-kor-api-service   ClusterIP
+```
+
+### Step 4: fourth ReAct iteration
+
+* **LLM (Thought)**: I have a likely root cause. I should inspect the Deployment environment variables to establish whether the application is configured with the incorrect hostname.
+
+* **LLM (Action)**: `kubectl get deployment olo-kor-api \
+  -n olo-kor-el-ont -o yaml`
+
+* **Harness action resolution**
+
+* **Observation**
+```
+env:
+  - name: DB_HOST
+    value: postgres-service
+```
+
+*** Step 5 – Final response
+
+The LLM produces a conclusion based on the observations:
+
+_Root cause identified_
+
+The Deployment references `postgres-service`, but the actual Kubernetes Service is `postgres-db-service`.
+
+_Suggested fix_:
+```
+env:
+  - name: DB_HOST
+    value: postgres-db-service
+```
+
+
+Recommended next steps:
+1. Update the Deployment configuration or the corresponding ConfigMap.
+2. Deploy the corrected configuration.
+3. Verify that the application resolves the hostname and connects to PostgreSQL.
+
+
+## A2A (Agent to Agent) standard
+
+Lo standard A2A (Agent2Agent) è un protocollo aperto per far comunicare, scoprire e coordinare tra loro agenti AI costruiti su framework, linguaggi o piattaforme diverse—oggi ospitato dalla Linux Foundation dopo il lancio iniziale di Google nell'aprile 2025; puoi iniziare a implementarlo consultando la documentazione ufficiale del protocollo A2A.
+
+Come funziona in breve
+
+• Ruoli principali: un A2A Client avvia la richiesta e un A2A Server (agente remoto) espone l'endpoint per eseguire il lavoro.
+• Discovery (Agent Card): l'agente remoto pubblica un documento JSON con identità, skill, endpoint e requisiti di autenticazione (spesso su percorsi ben noti).
+• Modello dati: gira intorno a Task (con ciclo di vita e stato), Message, Part (testo, file, dati strutturati) e Artifact (risultati prodotti).
+• Trasporto e aggiornamenti: usa HTTPS con JSON-RPC 2.0 (e supporto a gRPC/schemi definiti), supportando sia il polling sia lo streaming tramite Server-Sent Events (SSE) e notifiche push per task lunghi.
+• Sicurezza: si appoggia a TLS, JWT, OpenID Connect e schemi in stile OpenAPI, mantenendo "opachi" memoria e ragionamento interno degli agenti.
+
+A2A vs MCP
+
+• A2A serve per la delega e il coordinamento tra agenti (soprattutto oltre confini di servizio, team o azienda).
+• MCP (Model Context Protocol) serve a collegare un agente a strumenti, API e fonti dati.
+
+Quando ha senso usarlo (e quando no)
+
+• Ha senso quando hai microservizi separati, agenti di fornitori terzi o cicli di rilascio indipendenti.
+• Meno indicato per agenti nello stesso processo gestiti dallo stesso team, dove la latenza di rete e la complessità operativa non ripagano.
+
 
 https://youtu.be/nU2a2lm6vDE?t=4722
 
